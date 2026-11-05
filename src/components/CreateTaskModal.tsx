@@ -1,93 +1,102 @@
-import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
-import { X } from 'lucide-react'
-import api from '../services/api'
-import toast from 'react-hot-toast'
-
-interface CreateTaskModalProps {
-  isOpen: boolean
-  onClose: () => void
-  onTaskCreated: () => void
+import { useEffect, useRef, useState } from "react";
+import { X, Plus } from "lucide-react";
+import api from "../services/api";
+import toast from "react-hot-toast";
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+  onTaskCreated: () => void;
 }
-
-export function CreateTaskModal({ isOpen, onClose, onTaskCreated }: CreateTaskModalProps) {
-  const [title, setTitle] = useState('')
-  const [description, setDescription] = useState('')
-  const [loading, setLoading] = useState(false)
-
-  async function handleSubmit() {
+export function CreateTaskModal({ isOpen, onClose, onTaskCreated }: Props) {
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [loading, setLoading] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const el = dialog.current;
+    if (isOpen && !el?.open) el?.showModal();
+    if (!isOpen) el?.close();
+  }, [isOpen]);
+  async function submit() {
+    if (loading) return;
     if (!title.trim()) {
-      toast.error('O título é obrigatório!')
-      return
+      toast.error("O título é obrigatório.");
+      return;
     }
-    setLoading(true)
-    await api.post('/tasks', { title, description })
-    toast.success('Tarefa criada!')
-    setTitle('')
-    setDescription('')
-    setLoading(false)
-    onTaskCreated()
-    onClose()
+    setLoading(true);
+    try {
+      await api.post("/tasks", { title: title.trim(), description });
+      setTitle("");
+      setDescription("");
+      onTaskCreated();
+      onClose();
+      toast.success("Uma nova ideia ganhou espaço!");
+    } catch {
+      toast.error("Não foi possível criar a tarefa. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
   }
-
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
+    <dialog
+      ref={dialog}
+      className="task-modal"
+      aria-labelledby="modal-title"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!loading) onClose();
+      }}
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !loading) onClose();
+      }}
+    >
+      <div className="modal-heading">
+        <div>
+          <p className="eyebrow">TIRE DO PAPEL</p>
+          <h2 id="modal-title">Uma nova tarefa</h2>
+        </div>
+        <button
+          className="icon-button"
+          disabled={loading}
+          aria-label="Fechar formulário"
           onClick={onClose}
         >
-          <motion.div
-            className="bg-[#13131a] border border-[#2e2e3e] rounded-2xl p-6 w-full max-w-md"
-            initial={{ scale: 0.9, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.9, opacity: 0 }}
-            onClick={e => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-white font-semibold text-lg">Nova Tarefa</h2>
-              <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
-                <X size={20} />
-              </button>
-            </div>
-            <div className="flex flex-col gap-4">
-              <input
-                type="text"
-                placeholder="Título da tarefa"
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter') handleSubmit()
-                }}
-                className="bg-[#1a1a24] border border-[#2e2e3e] rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition-colors"
-              />
-              <textarea
-                placeholder="Descrição (opcional)"
-                value={description}
-                onChange={e => setDescription(e.target.value)}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault()
-                    handleSubmit()
-                  }
-                }}
-                rows={3}
-                className="bg-[#1a1a24] border border-[#2e2e3e] rounded-xl px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 transition-colors resize-none"
-              />
-              <button
-                onClick={handleSubmit}
-                disabled={loading}
-                className="bg-purple-600 hover:bg-purple-700 text-white font-medium py-3 rounded-xl transition-colors disabled:opacity-50"
-              >
-                {loading ? 'Criando...' : 'Criar Tarefa'}
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  )
+          <X size={20} />
+        </button>
+      </div>
+      <form
+        className="task-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <label>
+          Título
+          <input
+            autoFocus
+            required
+            maxLength={255}
+            placeholder="O que você quer fazer acontecer?"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
+        <label>
+          Descrição{" "}
+          <textarea
+            rows={4}
+            placeholder="Anote os detalhes, links ou próximos passos..."
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+          />
+        </label>
+        <small>Comece pequeno. Você pode editar os detalhes depois.</small>
+        <button className="primary" disabled={loading} type="submit">
+          <Plus size={18} />
+          {loading ? "Criando..." : "Criar tarefa"}
+        </button>
+      </form>
+    </dialog>
+  );
 }
